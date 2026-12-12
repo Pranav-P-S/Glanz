@@ -11,3 +11,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    ignore:
+      # The ref is the Rust version: `@stable` for builds, `@1.95` for the MSRV check, which must
+      # only move when rust-version in Cargo.toml does.
+      - dependency-name: dtolnay/rust-toolchain
