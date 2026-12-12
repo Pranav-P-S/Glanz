@@ -1,0 +1,16 @@
+[package]
+name = "glanz-helper"
+description = "Privileged helper for Glanz: applies battery charge limits and platform profiles (run through pkexec)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+# Deliberately no dependencies: this binary runs as root, so it stays small and auditable.
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Pranav_P_S.Glanz</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Glanz</name>
+  <summary>A light, smooth hardware monitor</summary>
+  <developer id="io.github.pranav_p_s">
+    <name>Pranav P S</name>
+  </developer>
+  <description>
+    <p>
+      Glanz shows CPU, GPU, NPU, memory, storage, network, sensors and battery in one window, or in a
+      small always-on-top strip. It detects the hardware at start-up and only shows what the machine has:
+      NVIDIA, AMD and Intel GPUs, hybrid CPUs, Intel NPUs, NVMe and SATA drives, fans and batteries.
+    </p>
+    <p>
+      It can also set the battery charge limit, the power profile, the keyboard backlight and RGB
+      lighting, and it never wakes a sleeping discrete GPU just to measure it.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.Pranav_P_S.Glanz.desktop</launchable>
+  <url type="homepage">https://github.com/Pranav-P-S/Glanz</url>
+  <url type="bugtracker">https://github.com/Pranav-P-S/Glanz/issues</url>
+  <url type="vcs-browser">https://github.com/Pranav-P-S/Glanz</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The dashboard</caption>
+      <image>https://raw.githubusercontent.com/Pranav-P-S/Glanz/main/docs/images/dashboard.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The compact always-on-top strip</caption>
+      <image>https://raw.githubusercontent.com/Pranav-P-S/Glanz/main/docs/images/strip.png</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <binary>glanz</binary>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>System</category>
+    <category>Monitor</category>
+  </categories>
+  <releases>
+    <release version="0.2.0" date="2026-12-12">
+      <description>
+        <p>First public release: hardware detection, NVIDIA/AMD/Intel GPUs, NPU, battery charge
+        limits through polkit, power profiles, and a process list sortable by CPU, RAM, GPU,
+        GPU memory, network or disk.</p>
+      </description>
+    </release>
+  </releases>
+</component>

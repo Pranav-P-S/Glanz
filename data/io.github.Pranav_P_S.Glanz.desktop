@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Glanz
+GenericName=System Monitor
+Comment=Live CPU, GPU, NPU, memory, storage, network, sensors and battery at a glance
+Exec=glanz
+Icon=io.github.Pranav_P_S.Glanz
+Terminal=false
+Categories=System;Monitor;
+Keywords=monitor;cpu;gpu;npu;ram;vram;temperature;fan;battery;charge;power;
+StartupWMClass=io.github.Pranav_P_S.Glanz
+StartupNotify=true
+Actions=Compact;
+
+[Desktop Action Compact]
+Name=Open as compact strip
+Exec=glanz --compact

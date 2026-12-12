@@ -1,0 +1,21 @@
+# Re-applies the battery charge settings chosen in Glanz at boot and after resume, for laptops whose
+# firmware forgets them. Reads /etc/glanz/power.conf; does nothing if that file does not exist.
+[Unit]
+Description=Glanz: restore battery charge limits
+ConditionPathExists=/etc/glanz/power.conf
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/glanz/glanz-helper restore
+# hardening: it only needs to write sysfs attributes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/sys
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

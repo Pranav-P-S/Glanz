@@ -1,0 +1,45 @@
+# Maintainer: Pranav P S
+# Build: makepkg -si   (from this folder; downloads the tagged release source)
+pkgname=glanz
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="A light, smooth hardware monitor: CPU, GPU, NPU, memory, storage, sensors, battery charge limits"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Pranav-P-S/Glanz"
+license=('MIT')
+depends=('gcc-libs' 'glibc' 'libgl' 'libxkbcommon' 'polkit' 'fontconfig')
+makedepends=('cargo')
+install=glanz.install
+optdepends=(
+  'power-profiles-daemon: power profile switching'
+  'upower: keyboard backlight control'
+  'hwdata: GPU and NPU names'
+  'nvidia-utils: NVIDIA GPU statistics (NVML)'
+  'openrgb: RGB lighting on/off'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "Glanz-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "Glanz-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "Glanz-$pkgver"
+  cargo test --frozen
+}
+
+package() {
+  cd "Glanz-$pkgver"
+  # Arch keeps helper binaries in /usr/lib
+  make DESTDIR="$pkgdir" PREFIX=/usr LIBEXECDIR=/usr/lib SYSTEMDDIR=/usr/lib/systemd/system install
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
