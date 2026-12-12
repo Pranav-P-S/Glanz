@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  Glanz runs exactly one privileged program, glanz-helper, which only accepts a few commands
+  (battery charge limits, ACPI platform profile) and validates every argument against sysfs.
+  The active local user authenticates once as an administrator; polkit then remembers it for a
+  few minutes (auth_admin_keep). Remote and inactive sessions always need the admin password.
+-->
+<policyconfig>
+  <vendor>Glanz</vendor>
+  <vendor_url>https://github.com/Pranav-P-S/Glanz</vendor_url>
+  <icon_name>io.github.Pranav_P_S.Glanz</icon_name>
+
+  <action id="io.github.pranav-p-s.glanz.power">
+    <description>Change battery charge limits and power settings</description>
+    <message>Authentication is required to change the battery charge limit or power profile</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/glanz/glanz-helper</annotate>
+  </action>
+</policyconfig>

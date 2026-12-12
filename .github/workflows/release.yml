@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-22.04        # older glibc: the binary runs on more distributions
+            arch: x86_64
+          - os: ubuntu-22.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked
+      - name: Tarball
+        run: |
+          name=glanz-${GITHUB_REF_NAME#v}-${{ matrix.arch }}-linux
+          mkdir -p dist/$name
+          make install DESTDIR=$PWD/dist/$name PREFIX=/usr SYSTEMDDIR=/usr/lib/systemd/system
+          cp LICENSE README.md dist/$name/
+          install -m755 packaging/tarball/install.sh dist/$name/install.sh
+          tar -C dist -czf dist/$name.tar.gz $name
+      - name: .deb and .rpm
+        run: |
+          cargo install --locked cargo-deb cargo-generate-rpm
+          cargo deb -p glanz --no-build --output dist/
+          cargo generate-rpm -p crates/glanz --output dist/
+      - name: Checksums
+        run: cd dist && for f in *.tar.gz *.deb *.rpm; do sha256sum "$f" > "$f.sha256"; done
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="$v" '/^## \[/ { on = index($0, "[" v "]") > 0; next } on' CHANGELOG.md > notes.md
+          cat >> notes.md <<'EOF'
+
+          ### Install
+          - **Debian / Ubuntu:** download the `.deb`, then `sudo apt install ./glanz_*.deb`
+          - **Fedora / openSUSE:** download the `.rpm`, then `sudo dnf install ./glanz-*.rpm` (or `zypper install`)
+          - **Any distribution:** extract the tarball, then run `sudo ./install.sh` inside it
+          EOF
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: notes.md
+          files: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+            dist/*.sha256

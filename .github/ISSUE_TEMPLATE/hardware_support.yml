@@ -1,0 +1,29 @@
+name: Hardware support
+description: A sensor, GPU, battery control or other device is not detected
+labels: [hardware]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Device / laptop model
+    validations:
+      required: true
+  - type: textarea
+    id: missing
+    attributes:
+      label: What is missing?
+    validations:
+      required: true
+  - type: textarea
+    id: probe
+    attributes:
+      label: Output of `glanz --probe`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: sysfs
+    attributes:
+      label: Relevant sysfs listing
+      description: "For sensors: `grep -r . /sys/class/hwmon/*/name`. For batteries: `ls /sys/class/power_supply/*/`."
+      render: text

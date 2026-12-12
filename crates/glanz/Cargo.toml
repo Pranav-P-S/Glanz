@@ -1,0 +1,73 @@
+[package]
+name = "glanz"
+description = "A light, smooth hardware monitor for Linux: CPU, GPU (NVIDIA/AMD/Intel), NPU, memory, storage, network, sensors and battery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["system-monitor", "linux", "gpu", "battery", "hardware"]
+categories = ["command-line-utilities", "visualization"]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.6", features = ["derive"] }
+egui = { version = "0.38", default-features = false }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+egui-phosphor = "0.15"
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+libc = "0.2"
+log = "0.4"
+nvml-wrapper = "0.13"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+
+[lints]
+workspace = true
+
+# `cargo deb` (https://github.com/kornelski/cargo-deb)
+[package.metadata.deb]
+name = "glanz"
+maintainer = "Pranav P S"
+section = "utils"
+priority = "optional"
+depends = "$auto, pkexec | policykit-1, libgl1, libxkbcommon0"
+recommends = "power-profiles-daemon | tuned-ppd, upower, hwdata"
+suggests = "openrgb"
+extended-description = """\
+Glanz shows CPU, GPU, NPU, memory, storage, network, sensors and battery at a glance, \
+detects what the machine has at start-up and only shows what is there. It can set battery \
+charge limits, power profiles and keyboard backlight through polkit."""
+assets = [
+    ["target/release/glanz", "usr/bin/", "755"],
+    ["target/release/glanz-helper", "usr/libexec/glanz/", "755"],
+    ["../../data/polkit/io.github.pranav-p-s.glanz.policy", "usr/share/polkit-1/actions/", "644"],
+    ["../../data/io.github.Pranav_P_S.Glanz.desktop", "usr/share/applications/", "644"],
+    ["../../data/io.github.Pranav_P_S.Glanz.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["../../data/icons/hicolor/scalable/apps/io.github.Pranav_P_S.Glanz.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../README.md", "usr/share/doc/glanz/", "644"],
+]
+maintainer-scripts = "../../packaging/debian/"
+systemd-units = { unit-name = "glanz-restore", unit-scripts = "../../data/systemd", enable = true, start = false }
+
+# `cargo generate-rpm` (https://github.com/cat-in-136/cargo-generate-rpm)
+[package.metadata.generate-rpm]
+name = "glanz"
+summary = "Light, smooth hardware monitor for Linux"
+assets = [
+    { source = "target/release/glanz", dest = "/usr/bin/glanz", mode = "755" },
+    { source = "target/release/glanz-helper", dest = "/usr/libexec/glanz/glanz-helper", mode = "755" },
+    { source = "data/polkit/io.github.pranav-p-s.glanz.policy", dest = "/usr/share/polkit-1/actions/io.github.pranav-p-s.glanz.policy", mode = "644" },
+    { source = "data/systemd/glanz-restore.service", dest = "/usr/lib/systemd/system/glanz-restore.service", mode = "644" },
+    { source = "data/io.github.Pranav_P_S.Glanz.desktop", dest = "/usr/share/applications/io.github.Pranav_P_S.Glanz.desktop", mode = "644" },
+    { source = "data/io.github.Pranav_P_S.Glanz.metainfo.xml", dest = "/usr/share/metainfo/io.github.Pranav_P_S.Glanz.metainfo.xml", mode = "644" },
+    { source = "data/icons/hicolor/scalable/apps/io.github.Pranav_P_S.Glanz.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.Pranav_P_S.Glanz.svg", mode = "644" },
+]
+post_install_script = "systemctl daemon-reload >/dev/null 2>&1 || :; systemctl enable glanz-restore.service >/dev/null 2>&1 || :"
+pre_uninstall_script = "systemctl disable glanz-restore.service >/dev/null 2>&1 || :"
+
+[package.metadata.generate-rpm.requires]
+polkit = "*"
