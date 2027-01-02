@@ -7,10 +7,14 @@ crates/
 │       ├── main.rs        CLI (clap), window setup (eframe + glow)
 │       ├── config.rs      ~/.config/glanz/config.toml
 │       ├── probe.rs       `glanz --probe` report
+│       ├── snapshot.rs    `glanz --json`
+│       ├── record.rs      CSV recording, from the window or `glanz --log`
+│       ├── alerts.rs      limits and desktop notifications (own thread, off by default)
 │       ├── platform/      hardware discovery and sampling (read-only, no root)
 │       │   ├── mod.rs     Hardware (probed once), Snapshot (per sample), HistPoint (graph history)
 │       │   ├── sampler.rs background thread, 4 Hz, publishes into Arc<Mutex<Shared>>
 │       │   ├── cpu.rs gpu.rs npu.rs memory.rs disk.rs net.rs sensors.rs power.rs procs.rs system.rs
+│       │   ├── readings.rs  the snapshot as a named list, for statistics and CSV
 │       │   └── sysfs.rs   read helpers, SysFile (kept open, re-read with pread), pci.ids lookup
 │       ├── control/       actions that change something
 │       │   ├── mod.rs     Actions: one worker thread per click, busy flags, status message
@@ -52,4 +56,5 @@ interpolate the newest point, so they move smoothly at any frame rate.
 1. Detect it in the matching `platform/*.rs` `probe()` and record it in `Hardware`.
 2. Read it in that module's sampler into a `Snapshot` field (`Option` when it can be missing).
 3. Draw it in `ui/dashboard.rs` (and `ui/strip.rs` if it deserves a segment) only when present.
-4. Add it to `probe.rs` and `docs/HARDWARE.md`.
+4. Add it to `platform/readings.rs` (statistics and CSV), `snapshot.rs` (JSON), `probe.rs` and
+   `docs/HARDWARE.md`.

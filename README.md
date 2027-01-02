@@ -64,6 +64,9 @@ plus battery charge limits, power profiles and lighting controls, on any distrib
 | **Battery** | Several batteries, time left, health, cycle count, charge/discharge power. |
 | **Charge limit** | `charge_control_end/start_threshold` (ThinkPad, ASUS, Dell, Huawei, LG, Toshiba, Samsung Galaxy Book, System76, MSI, Framework, Apple Silicon), `charge_types` (Lenovo Long Life, Dell Adaptive/Custom), and IdeaPad/Legion `conservation_mode`. |
 | **Power profile** | power-profiles-daemon, tuned-ppd (Fedora), system76-power (Pop!_OS), or the ACPI platform profile. |
+| **Statistics** | Minimum, average and maximum of every reading, and recording to a CSV file. |
+| **Alerts** | Optional desktop notifications when a CPU or GPU temperature, the memory use or the battery level stays beyond your limit for 10 seconds. Off by default. |
+| **Scripting** | `glanz --json` for one reading of everything, `glanz --log` to record without a window. |
 | **Processes** | Top processes sorted by **CPU, RAM, GPU, GPU memory, network or disk I/O**. Click a process to end or kill it. |
 | **Extras** | Keyboard backlight (UPower), RGB on/off (OpenRGB, native or Flatpak), next-login X11/Wayland switch (GDM/LightDM), °C/°F, OLED pixel shift. |
 
@@ -112,6 +115,7 @@ Start **Glanz** from your application menu, or run `glanz`.
 | Key | Action |
 |---|---|
 | <kbd>C</kbd> | Switch between the dashboard and the compact strip (or double-click the strip) |
+| <kbd>S</kbd> | Statistics, and recording to a CSV file |
 | <kbd>P</kbd> | Keep the window on top |
 | <kbd>F</kbd> | Cycle the background frame rate (15 / 30 / 60 fps) |
 | <kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> | Zoom in / out / reset |
@@ -124,10 +128,25 @@ by CPU, RAM, GPU, GPU memory, network or disk.
 
 ```text
 glanz [--compact] [--x11] [--fps N] [--stats] [--probe]
+      [--json] [--log FILE [--every SECONDS]]
       [--clean-stale-wayland] [--install-login-hook | --remove-login-hook]
 ```
 
 Settings live in `~/.config/glanz/config.toml`. The gear menu covers most of them.
+
+### Record and script
+
+`--json` and `--log` need no display, so they also work over SSH and in scripts:
+
+```sh
+glanz --json | jq .cpu.temperature_c         # one value for a status bar
+glanz --log load.csv --every 5               # a row every 5 seconds until Ctrl+C
+glanz --log - | cut -d, -f1,2                # CSV on standard output
+```
+
+Each row holds the readings of that moment, with empty fields for a device that sleeps. Sizes are GiB,
+rates MiB/s and temperatures °C. Recordings from the statistics menu go to `~/.local/share/glanz`, and
+Glanz never replaces an existing file. Process names appear in the JSON output but not in the CSV files.
 
 <details>
 <summary><b>Where the per-process GPU, network and disk numbers come from</b></summary>

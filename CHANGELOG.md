@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Statistics (<kbd>S</kbd>): minimum, average and maximum of every load, temperature, clock, power,
+  throughput and fan reading since the start, or since "Start over".
+- Recording to CSV, one row a second, from the statistics menu. `glanz --log FILE [--every SECONDS]` does
+  the same without a window, also over SSH. Existing files are never replaced.
+- `glanz --json` prints one reading of everything for scripts and status bars.
+- Desktop notifications when the CPU or GPU temperature, the memory use or the battery level stays beyond
+  a limit for 10 seconds. Off by default; the limits are in the settings menu.
+
+### Fixed
+- <kbd>Q</kbd> froze the window instead of closing it, and the settings were not saved.
+
 ## [0.2.0] - 2026-12-12
 
 First public release: a Rust rewrite of an earlier single-machine C++ tool ("glance"). It detects

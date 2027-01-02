@@ -12,7 +12,9 @@ use crate::platform::cpu::CoreKind;
 use crate::platform::gpu::{GpuInfo, GpuKind, GpuSnap, GpuState, GpuVendor};
 use crate::platform::power::{BatStatus, ChargeControl};
 use crate::platform::procs::ProcRow;
+use crate::platform::readings::Stats;
 use crate::platform::{Hardware, HistPoint, MAX_GPU_HIST, Snapshot};
+use crate::record::Status;
 
 /// Everything a frame draws from (read under the sampler lock).
 pub struct Data<'a> {
@@ -29,6 +31,10 @@ pub struct Data<'a> {
     pub show_help: bool,
     pub sort: crate::platform::procs::ProcSort,
     pub tcp_supported: bool,
+    pub stats: &'a Stats,
+    pub recording: &'a Status,
+    /// What happened to the last desktop notification, or "".
+    pub alert_status: &'a str,
     pub show_stats: bool,
     pub fahrenheit: bool,
 }
@@ -158,6 +164,12 @@ pub fn header(g: &mut Gfx, d: &Data, r: Rect, out: &mut Vec<Intent>) {
     let settings_pos = pos2(bx - 140.0, cy + 18.0);
     if g.icon_btn("settings", pos2(bx, cy), 14.0, icon::GEAR, "Settings", false, 1.0) {
         out.push(Intent::OpenMenu(Menu::Settings, settings_pos));
+    }
+    bx -= 34.0;
+    let recording = matches!(d.recording, Status::Recording(_));
+    let tip = if recording { "Statistics, recording to CSV  (S)" } else { "Statistics  (S)" };
+    if g.icon_btn("stats", pos2(bx, cy), 14.0, icon::CHART_LINE, tip, recording, 1.0) {
+        out.push(Intent::OpenMenu(Menu::Stats, pos2(bx - super::overlays::STATS_WIDTH + 60.0, cy + 18.0)));
     }
     bx -= 34.0;
     let pin_tip = if d.pinned { "Always on top: ON  (P)" } else { "Keep on top  (P)" };

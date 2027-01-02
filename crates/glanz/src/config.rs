@@ -72,6 +72,31 @@ impl Default for RgbConfig {
     }
 }
 
+/// Desktop notifications. Temperatures are °C whatever the display setting.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AlertsConfig {
+    pub enabled: bool,
+    pub cpu_temp: f32,
+    pub gpu_temp: f32,
+    /// Percent of the memory in use.
+    pub memory: f32,
+    /// Percent left while discharging.
+    pub battery: f32,
+}
+
+impl AlertsConfig {
+    pub const TEMP: std::ops::RangeInclusive<f32> = 50.0..=110.0;
+    pub const MEMORY: std::ops::RangeInclusive<f32> = 50.0..=100.0;
+    pub const BATTERY: std::ops::RangeInclusive<f32> = 1.0..=50.0;
+}
+
+impl Default for AlertsConfig {
+    fn default() -> Self {
+        Self { enabled: false, cpu_temp: 95.0, gpu_temp: 85.0, memory: 90.0, battery: 15.0 }
+    }
+}
+
 /// Bumped when a stored value changes meaning; older files are migrated in [`Config::load`].
 const CONFIG_VERSION: u32 = 1;
 
@@ -85,6 +110,7 @@ pub struct Config {
     pub ui: UiConfig,
     pub window: WindowConfig,
     pub rgb: RgbConfig,
+    pub alerts: AlertsConfig,
 }
 
 impl Default for Config {
@@ -94,6 +120,7 @@ impl Default for Config {
             ui: UiConfig::default(),
             window: WindowConfig::default(),
             rgb: RgbConfig::default(),
+            alerts: AlertsConfig::default(),
         }
     }
 }
@@ -103,6 +130,15 @@ pub fn dir() -> PathBuf {
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
+        .join("glanz")
+}
+
+/// Where recordings go: `$XDG_DATA_HOME/glanz`.
+pub fn data_dir() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
         .join("glanz")
 }
 
@@ -134,6 +170,14 @@ impl Config {
         self.ui.zoom = self.ui.zoom.clamp(0.7, 2.0);
         self.ui.idle_fps = self.ui.idle_fps.clamp(5, 120);
         self.ui.sample_interval_ms = self.ui.sample_interval_ms.clamp(100, 5000);
+        let within = |v: f32, r: std::ops::RangeInclusive<f32>, default: f32| {
+            if v.is_finite() { v.clamp(*r.start(), *r.end()) } else { default }
+        };
+        let (a, d) = (&mut self.alerts, AlertsConfig::default());
+        a.cpu_temp = within(a.cpu_temp, AlertsConfig::TEMP, d.cpu_temp);
+        a.gpu_temp = within(a.gpu_temp, AlertsConfig::TEMP, d.gpu_temp);
+        a.memory = within(a.memory, AlertsConfig::MEMORY, d.memory);
+        a.battery = within(a.battery, AlertsConfig::BATTERY, d.battery);
         self.window.dash_w = self.window.dash_w.map(|w| w.max(600.0));
         self.window.dash_h = self.window.dash_h.map(|h| h.max(400.0));
         self
@@ -211,6 +255,19 @@ mod tests {
         // a current file keeps its zoom
         let c: Config = toml::from_str("version = 1\n[ui]\nzoom = 1.4\n").unwrap();
         assert_eq!(c.sanitized().ui.zoom, 1.4);
+    }
+
+    #[test]
+    fn alerts_are_off_in_old_files_and_limits_stay_sensible() {
+        let c: Config = toml::from_str("version = 1\n[ui]\nzoom = 1.4\n").unwrap();
+        assert_eq!(c.alerts, AlertsConfig::default());
+        assert!(!c.alerts.enabled);
+        let c: Config =
+            toml::from_str("version = 1\n[alerts]\nenabled = true\ncpu_temp = nan\nbattery = 400.0\n")
+                .unwrap();
+        let c = c.sanitized();
+        assert!(c.alerts.enabled);
+        assert_eq!((c.alerts.cpu_temp, c.alerts.battery), (95.0, 50.0));
     }
 
     #[test]

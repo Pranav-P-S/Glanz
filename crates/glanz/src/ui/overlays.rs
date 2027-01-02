@@ -5,14 +5,17 @@ use egui::{
 };
 
 use super::dashboard::Data;
-use super::draw::{Font, Gfx, hours};
+use super::draw::{Font, Gfx, hours, rate, uptime};
 use super::theme::{k, mix};
 use super::{Intent, Menu};
-use crate::config::Config;
+use crate::config::{AlertsConfig, Config};
 use crate::control::Task;
 use crate::control::privileged::Request;
 use crate::control::profiles;
+use crate::platform::now_s;
 use crate::platform::power::{BatStatus, ChargeControl};
+use crate::platform::readings::Unit;
+use crate::record::Status;
 
 pub fn help(g: &mut Gfx, d: &Data, w: f32, h: f32, show: bool, idle_fps: u32, out: &mut Vec<Intent>) {
     let a = g.sm("help", if show { 1.0 } else { 0.0 }, 14.0);
@@ -21,7 +24,7 @@ pub fn help(g: &mut Gfx, d: &Data, w: f32, h: f32, show: bool, idle_fps: u32, ou
     }
     g.alpha = a;
     g.p.rect_filled(Rect::from_min_size(Pos2::ZERO, vec2(w, h)), CornerRadius::ZERO, g.c(k::BG, 0.78));
-    let (pw, ph) = ((w - 40.0).min(580.0), (h - 30.0).min(560.0));
+    let (pw, ph) = ((w - 40.0).min(580.0), (h - 30.0).min(590.0));
     let c = pos2(w * 0.5, h * 0.5 + (1.0 - a) * 12.0);
     let p = Rect::from_center_size(c, vec2(pw, ph));
     g.p.rect_filled(p, CornerRadius::same(16), g.c(k::CARD, 1.0));
@@ -32,6 +35,7 @@ pub fn help(g: &mut Gfx, d: &Data, w: f32, h: f32, show: bool, idle_fps: u32, ou
     let fps = format!("background frame rate (now {idle_fps} fps)");
     let mut keys: Vec<(&str, &str)> = vec![
         ("C", "compact strip  /  dashboard"),
+        ("S", "minimum, average and maximum; record to CSV"),
         ("P", "keep window on top"),
         ("F", &fps),
         ("Ctrl  +  /  -  /  0", "zoom in / out / reset"),
@@ -117,8 +121,9 @@ pub fn menu(
                 match menu {
                     Menu::Battery => battery_menu(ui, d, out),
                     Menu::Profile => profile_menu(ui, d, out),
-                    Menu::Settings => settings_menu(ui, cfg, out),
+                    Menu::Settings => settings_menu(ui, d, cfg, out),
                     Menu::Sensors => sensors_menu(ui, d),
+                    Menu::Stats => stats_menu(ui, d, out),
                     Menu::ProcSort => proc_sort_menu(ui, d, out),
                     Menu::Process { pid, name, own } => process_menu(ui, *pid, name, *own, out),
                 }
@@ -278,7 +283,119 @@ fn profile_menu(ui: &mut Ui, d: &Data, out: &mut Vec<Intent>) {
     }
 }
 
-fn settings_menu(ui: &mut Ui, cfg: &mut Config, out: &mut Vec<Intent>) {
+/// A temperature limit, shown in the unit the user chose and stored in °C.
+fn temp_limit(ui: &mut Ui, celsius: &mut f32, fahrenheit: bool, label: &str) {
+    let show = |v: f64, _: std::ops::RangeInclusive<usize>| {
+        if fahrenheit { format!("{:.0} °F", v * 1.8 + 32.0) } else { format!("{v:.0} °C") }
+    };
+    let read = move |s: &str| {
+        let v: f64 = s.trim_matches(|c: char| !c.is_ascii_digit() && c != '.').parse().ok()?;
+        Some(if fahrenheit { (v - 32.0) / 1.8 } else { v })
+    };
+    ui.add(
+        egui::Slider::new(celsius, AlertsConfig::TEMP)
+            .step_by(1.0)
+            .custom_formatter(show)
+            .custom_parser(read)
+            .text(label),
+    );
+}
+
+fn alert_settings(ui: &mut Ui, d: &Data, cfg: &mut Config, out: &mut Vec<Intent>) {
+    let before = cfg.alerts.clone();
+    let a = &mut cfg.alerts;
+    ui.checkbox(&mut a.enabled, "notify me when a value stays beyond its limit for 10 s");
+    if a.enabled {
+        temp_limit(ui, &mut a.cpu_temp, cfg.ui.fahrenheit, "CPU temperature");
+        if !d.hw.gpus.is_empty() {
+            temp_limit(ui, &mut a.gpu_temp, cfg.ui.fahrenheit, "GPU temperature");
+        }
+        ui.add(
+            egui::Slider::new(&mut a.memory, AlertsConfig::MEMORY)
+                .fixed_decimals(0)
+                .step_by(1.0)
+                .suffix("%")
+                .text("memory used"),
+        );
+        if d.s.power.present {
+            ui.add(
+                egui::Slider::new(&mut a.battery, AlertsConfig::BATTERY)
+                    .fixed_decimals(0)
+                    .step_by(1.0)
+                    .suffix("%")
+                    .text("battery left"),
+            );
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Send a test").clicked() {
+                out.push(Intent::TestAlert);
+            }
+            note(ui, d.alert_status);
+        });
+    }
+    if *a != before {
+        out.push(Intent::AlertsChanged);
+    }
+}
+
+pub const STATS_WIDTH: f32 = 560.0;
+
+fn stats_menu(ui: &mut Ui, d: &Data, out: &mut Vec<Intent>) {
+    ui.set_max_width(STATS_WIDTH);
+    ui.horizontal(|ui| {
+        heading(ui, "Statistics");
+        if let Some(since) = d.stats.since {
+            note(ui, &format!("last {}", uptime(now_s() - since)));
+        }
+        if ui.button("Start over").clicked() {
+            out.push(Intent::ResetStats);
+        }
+    });
+    ui.horizontal(|ui| {
+        let mut on = matches!(d.recording, Status::Recording(_));
+        if ui.checkbox(&mut on, "record to a CSV file, one row a second").changed() {
+            out.push(Intent::Record(on));
+        }
+    });
+    match d.recording {
+        Status::Recording(path) => note(ui, &path.display().to_string()),
+        Status::Failed(why) => {
+            ui.label(RichText::new(format!("Recording stopped: {why}")).color(k::CRIT).size(12.0));
+        }
+        Status::Off => {}
+    }
+    ui.separator();
+    let show = |unit: Unit, v: Option<f32>| -> String {
+        let Some(v) = v else { return "–".into() };
+        match unit {
+            Unit::Percent => format!("{v:.0}%"),
+            Unit::Celsius if d.fahrenheit => format!("{:.0} °F", v * 9.0 / 5.0 + 32.0),
+            Unit::Celsius => format!("{v:.0} °C"),
+            Unit::Watt => format!("{v:.1} W"),
+            Unit::Rate => rate(v),
+            Unit::Mhz => format!("{:.2} GHz", v / 1000.0),
+            Unit::Rpm => format!("{v:.0} rpm"),
+        }
+    };
+    egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
+        egui::Grid::new("stats").num_columns(5).spacing([20.0, 3.0]).show(ui, |ui| {
+            for h in ["", "now", "min", "average", "max"] {
+                ui.label(RichText::new(h).color(k::CPU_P).strong());
+            }
+            ui.end_row();
+            // what never had a value is not supported here, or still asleep
+            for s in d.stats.list.iter().filter(|s| s.average().is_some()) {
+                ui.label(RichText::new(&s.name).color(k::DIM));
+                for v in [s.now, Some(s.min), s.average(), Some(s.max)] {
+                    ui.label(RichText::new(show(s.unit, v)).monospace());
+                }
+                ui.end_row();
+            }
+        });
+    });
+}
+
+fn settings_menu(ui: &mut Ui, d: &Data, cfg: &mut Config, out: &mut Vec<Intent>) {
     heading(ui, "Settings");
     ui.add_space(4.0);
     let mut zoom = cfg.ui.zoom;
@@ -297,12 +414,16 @@ fn settings_menu(ui: &mut Ui, cfg: &mut Config, out: &mut Vec<Intent>) {
     });
     ui.horizontal(|ui| {
         ui.label("temperature");
-        ui.selectable_value(&mut cfg.ui.fahrenheit, false, "°C");
-        ui.selectable_value(&mut cfg.ui.fahrenheit, true, "°F");
+        let celsius = ui.selectable_value(&mut cfg.ui.fahrenheit, false, "°C");
+        if (celsius | ui.selectable_value(&mut cfg.ui.fahrenheit, true, "°F")).changed() {
+            out.push(Intent::AlertsChanged); // alerts name the temperature too
+        }
     });
     ui.checkbox(&mut cfg.ui.oled_shift, "OLED pixel shift (moves the layout 1-2 px every 2 min)");
     ui.checkbox(&mut cfg.ui.show_stats, "show Glanz's own CPU / memory use");
     ui.checkbox(&mut cfg.ui.prefer_x11, "use X11 / XWayland (window pinning on GNOME Wayland; restart)");
+    ui.separator();
+    alert_settings(ui, d, cfg, out);
     ui.separator();
     note(ui, &format!("Glanz {}  ·  config: {}", env!("CARGO_PKG_VERSION"), crate::config::path().display()));
 }

@@ -13,6 +13,7 @@ pub mod net;
 pub mod npu;
 pub mod power;
 pub mod procs;
+pub mod readings;
 pub mod sampler;
 pub mod sensors;
 pub mod sysfs;

@@ -1,9 +1,12 @@
 //! Glanz: a light, smooth hardware monitor for Linux.
 
+mod alerts;
 mod config;
 mod control;
 mod platform;
 mod probe;
+mod record;
+mod snapshot;
 mod ui;
 
 use clap::Parser;
@@ -26,6 +29,16 @@ struct Cli {
     /// Print what hardware and controls were detected, then exit
     #[arg(long)]
     probe: bool,
+    /// Print one reading of everything as JSON, then exit
+    #[arg(long, conflicts_with = "probe")]
+    json: bool,
+    /// Record readings to a new CSV file without opening a window ("-" for standard output)
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["probe", "json"])]
+    log: Option<std::path::PathBuf>,
+    /// Seconds between two rows of --log
+    #[arg(long, value_name = "SECONDS", default_value_t = 1, requires = "log",
+          value_parser = clap::value_parser!(u64).range(1..=86_400))]
+    every: u64,
     /// Delete Wayland sockets left by an earlier login, then exit
     #[arg(long)]
     clean_stale_wayland: bool,
@@ -62,6 +75,22 @@ fn main() -> anyhow::Result<()> {
     let hw = platform::Hardware::probe();
     if cli.probe {
         print!("{}", probe::report(&hw));
+        return Ok(());
+    }
+
+    if cli.json || cli.log.is_some() {
+        let interval_ms = if cli.json { 250 } else { 1000 };
+        let profiles = std::sync::Arc::new(control::profiles::ProfileBackend::detect());
+        let sampler = platform::Sampler::start(hw, interval_ms, profiles);
+        if let Some(path) = &cli.log {
+            snapshot::wait(&sampler, 2)?;
+            // half-way between two samples, so that every row meets a new one
+            std::thread::sleep(std::time::Duration::from_millis(u64::from(interval_ms) / 2));
+            return record::run(path, std::time::Duration::from_secs(cli.every), &sampler.shared);
+        }
+        snapshot::wait(&sampler, 6)?;
+        let sh = sampler.shared.lock().unwrap_or_else(|e| e.into_inner());
+        println!("{:#}", snapshot::json(&sh));
         return Ok(());
     }
 

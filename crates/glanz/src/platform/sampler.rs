@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use super::procs::{GpuProcInfo, ProcRow, ProcSampler, ProcSort};
 use super::{
-    HISTORY_SECS, Hardware, HistPoint, Snapshot, cpu, disk, gpu, memory, net, now_s, npu, power, sensors,
-    sysfs,
+    HISTORY_SECS, Hardware, HistPoint, Snapshot, cpu, disk, gpu, memory, net, now_s, npu, power, readings,
+    sensors, sysfs,
 };
 use crate::control::profiles::ProfileBackend;
 
@@ -18,6 +18,8 @@ pub struct Shared {
     pub hw: Arc<Hardware>,
     pub latest: Snapshot,
     pub history: VecDeque<HistPoint>,
+    /// Minimum, average and maximum, updated about once a second.
+    pub stats: readings::Stats,
     pub procs: Vec<ProcRow>,
     /// The order `procs` is in (the UI may have asked for another one a moment ago).
     pub procs_sort: ProcSort,
@@ -53,6 +55,7 @@ impl Sampler {
             hw: hw.clone(),
             latest: Snapshot::default(),
             history: VecDeque::new(),
+            stats: Default::default(),
             procs: Vec::new(),
             procs_sort: ProcSort::Cpu,
             tcp_supported: true,
@@ -239,6 +242,10 @@ fn sampler_loop(
             if let Some((active, choices)) = profile {
                 sh.profile = active;
                 sh.profile_choices = choices;
+            }
+            // rates and loads need two samples, so the first one says nothing
+            if slow && tick > 0 {
+                sh.stats.update(readings::list(&hw, &s), t);
             }
             sh.latest = s.clone();
             sh.samples += 1;

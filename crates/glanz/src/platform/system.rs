@@ -55,3 +55,50 @@ fn os_release() -> String {
     };
     get("PRETTY_NAME").or_else(|| get("NAME")).unwrap_or_else(|| "Linux".into())
 }
+
+fn local_time() -> libc::tm {
+    // SAFETY: time accepts a null pointer, and localtime_r only writes into the tm we pass.
+    unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&now, &mut tm);
+        tm
+    }
+}
+
+/// The local time in ISO 8601 with its offset, such as "2026-03-14T15:09:26+05:30".
+pub fn timestamp() -> String {
+    let t = local_time();
+    let offset = t.tm_gmtoff / 60;
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}{:02}:{:02}",
+        t.tm_year + 1900,
+        t.tm_mon + 1,
+        t.tm_mday,
+        t.tm_hour,
+        t.tm_min,
+        t.tm_sec,
+        if offset < 0 { '-' } else { '+' },
+        offset.abs() / 60,
+        offset.abs() % 60
+    )
+}
+
+/// The local time for a file name, such as "20260314-150926".
+pub fn file_stamp() -> String {
+    timestamp()[..19].replace(['-', ':'], "").replace('T', "-")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_have_a_fixed_shape() {
+        let t = timestamp();
+        assert_eq!(t.len(), 25, "{t}");
+        assert!(t.as_bytes()[10] == b'T' && t[11..13].parse::<u32>().unwrap() < 24);
+        let f = file_stamp();
+        assert!(f.len() == 15 && f.chars().all(|c| c.is_ascii_digit() || c == '-'), "{f}");
+    }
+}

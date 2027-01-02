@@ -50,6 +50,10 @@ jobs:
       - run: cargo test --locked
       - name: Hardware probe smoke test (headless)
         run: ./target/release/glanz --probe
+      - name: JSON and CSV smoke test (headless)
+        run: |
+          ./target/release/glanz --json
+          ./target/release/glanz --log - | head -n 3
 
   msrv:
     runs-on: ubuntu-latest

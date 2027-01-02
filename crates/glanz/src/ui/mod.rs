@@ -16,11 +16,13 @@ use std::time::Duration;
 
 use egui::{Pos2, Vec2, ViewportCommand, WindowLevel, pos2, vec2};
 
+use crate::alerts::Alerts;
 use crate::config::Config;
 use crate::control::Actions;
 use crate::control::privileged::Request;
 use crate::control::profiles::ProfileBackend;
 use crate::platform::{Hardware, Sampler, now_s};
+use crate::record::Recorder;
 use draw::{Anim, Gfx};
 
 pub const APP_ID: &str = "io.github.Pranav_P_S.Glanz";
@@ -40,6 +42,7 @@ pub enum Menu {
     Profile,
     Settings,
     Sensors,
+    Stats,
     ProcSort,
     Process { pid: u32, name: String, own: bool },
 }
@@ -60,6 +63,11 @@ pub enum Intent {
     Kill(u32, bool),
     Zoom(f32),
     SampleRate(u32),
+    ResetStats,
+    Record(bool),
+    AlertsChanged,
+    TestAlert,
+    Quit,
 }
 
 pub struct Options {
@@ -71,6 +79,8 @@ pub struct App {
     cfg: Config,
     sampler: Sampler,
     actions: Actions,
+    alerts: Alerts,
+    recorder: Recorder,
     anim: Anim,
     opts: Options,
     start: f64,
@@ -126,6 +136,7 @@ impl App {
         };
         let actions = Actions::new(&cfg, profiles.clone(), repaint);
         let sampler = Sampler::start(hw, cfg.ui.sample_interval_ms, profiles);
+        let alerts = Alerts::start(cfg.alerts.clone(), cfg.ui.fahrenheit, sampler.shared.clone());
         let now = now_s();
         Self {
             compact: cfg.ui.compact,
@@ -134,6 +145,8 @@ impl App {
             cfg,
             sampler,
             actions,
+            alerts,
+            recorder: Recorder::default(),
             anim: Anim::default(),
             opts,
             start: now,
@@ -360,6 +373,16 @@ impl App {
                     self.sampler.controls.interval_ms.store(ms, Ordering::Relaxed);
                     self.sampler.controls.wake.store(true, Ordering::Relaxed);
                 }
+                Intent::ResetStats => {
+                    self.sampler.shared.lock().unwrap_or_else(|e| e.into_inner()).stats.reset();
+                }
+                Intent::Record(true) => {
+                    self.recorder.start(crate::config::data_dir(), self.sampler.shared.clone());
+                }
+                Intent::Record(false) => self.recorder.stop(),
+                Intent::AlertsChanged => self.alerts.set(self.cfg.alerts.clone(), self.cfg.ui.fahrenheit),
+                Intent::TestAlert => self.alerts.test(),
+                Intent::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
             }
         }
     }
@@ -386,6 +409,10 @@ impl App {
             if i.key_pressed(Key::C) {
                 intents.push(Intent::ToggleCompact);
             }
+            if i.key_pressed(Key::S) && !self.compact {
+                let x = (i.content_rect().max.x - overlays::STATS_WIDTH - 40.0).max(8.0);
+                intents.push(Intent::OpenMenu(Menu::Stats, pos2(x, 54.0)));
+            }
             if i.key_pressed(Key::P) {
                 intents.push(Intent::TogglePin);
             }
@@ -399,7 +426,8 @@ impl App {
                 intents.push(Intent::ToggleHelp);
             }
             if i.key_pressed(Key::Q) {
-                ctx.send_viewport_cmd(ViewportCommand::Close);
+                // not sent from here: egui's input is locked, so a window command would wait forever
+                intents.push(Intent::Quit);
             }
             if i.key_pressed(Key::F) {
                 self.cfg.ui.idle_fps = match self.cfg.ui.idle_fps {
@@ -456,6 +484,8 @@ impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.save();
         self.actions.shutdown();
+        self.alerts.stop();
+        self.recorder.stop();
         self.sampler.stop();
     }
 
@@ -596,6 +626,8 @@ impl App {
         let full = ui.max_rect();
         let (w, h) = (full.width(), full.height());
         let view = self.actions.view();
+        let recording = self.recorder.status();
+        let alert_status = self.alerts.status();
         let shared = self.sampler.shared.clone();
         let sh = shared.lock().unwrap_or_else(|e| e.into_inner());
         let interval = self.sampler.controls.interval_ms.load(Ordering::Relaxed) as f64 / 1000.0;
@@ -613,6 +645,9 @@ impl App {
             show_help: self.show_help,
             sort: sh.procs_sort,
             tcp_supported: sh.tcp_supported,
+            stats: &sh.stats,
+            recording: &recording,
+            alert_status: &alert_status,
             show_stats: self.cfg.ui.show_stats,
             fahrenheit: self.cfg.ui.fahrenheit,
         };
