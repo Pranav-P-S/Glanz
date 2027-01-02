@@ -55,5 +55,5 @@ fn zram() -> Option<(f32, f32)> {
         }
     }
     const B: f32 = 1_073_741_824.0;
-    (orig > 0).then(|| (orig as f32 / B, compr as f32 / B))
+    (orig > 0).then_some((orig as f32 / B, compr as f32 / B))
 }

@@ -280,8 +280,8 @@ impl ProcSampler {
                 drm_now.insert(client.0, client.1);
             }
         }
-        let net = any_net.then(|| (net as f64 / 1024.0 / dt) as f32);
-        let mem = (any_gpu && mem_kib > 0).then(|| mem_kib as f32 / 1024.0);
+        let net = any_net.then_some((net as f64 / 1024.0 / dt) as f32);
+        let mem = (any_gpu && mem_kib > 0).then_some(mem_kib as f32 / 1024.0);
         (net, any_gpu.then_some(gpu_max), mem)
     }
 }
